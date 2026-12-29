@@ -46,12 +46,21 @@ class FakePipeline:
             raise RuntimeError("pipeline exploded")
         if text in self.empty_on:
             return []
-        # pair up syllables, so the segmentation differs from a syllable split
-        syllables = seg.syllable_segment(text)
-        return [
-            {"word": "".join(syllables[i:i + 2])}
-            for i in range(0, len(syllables), 2)
-        ]
+        # pair up syllables, so the segmentation differs from a syllable split;
+        # "word" is what the real tokenizer leaves, and must not be used
+        spans = [m.span() for m in seg._SYLLABLE.finditer(text)]
+        pairs = [spans[i:i + 2] for i in range(0, len(spans), 2)]
+        return [{"word": "?", "start": p[0][0], "end": p[-1][1]} for p in pairs]
+
+
+class CannedPipeline:
+    """Returns recorded output of the real model."""
+
+    def __init__(self, *entities):
+        self.entities = [dict(zip(("start", "end", "word"), e)) for e in entities]
+
+    def __call__(self, text):
+        return self.entities
 
 
 class FakeResponse:
@@ -84,8 +93,43 @@ class FakeGemini:
 
 def test_bert_segment_pairs_syllables_through_the_pipeline():
     nlp = FakePipeline()
-    assert seg.bert_segment("ཀ་ཁ་ག་ང", nlp=nlp) == ["ཀཁ", "གང"]
+    assert seg.bert_segment("ཀ་ཁ་ག་ང", nlp=nlp) == ["ཀ་ཁ་", "ག་ང"]
     assert nlp.calls == ["ཀ་ཁ་ག་ང"]
+
+
+def test_bert_segment_keeps_the_marks_the_tokenizer_deletes():
+    nlp = CannedPipeline((2, 5, "ད ་"), (5, 6, "ལ"), (6, 9, "། །"),
+                         (9, 13, "ཕག ་"), (13, 17, "འཚལ ་"), (17, 18, "ལ"))
+    assert seg.bert_segment("  དེ་ལ། །ཕྱག་འཚལ་ལོ", nlp=nlp) == [
+        "དེ་", "ལ", "།།", "ཕྱག་", "འཚལ་", "ལོ"]
+
+
+def test_bert_segment_does_not_score_spacing():
+    spaced = CannedPipeline((0, 1, "ཀ"), (1, 4, "། །"), (4, 5, "ཁ"))
+    closed = CannedPipeline((0, 1, "ཀ"), (1, 3, "། །"), (3, 4, "ཁ"))
+    assert (seg.bert_segment("ཀ། །ཁ", nlp=spaced)
+            == seg.bert_segment("ཀ།།ཁ", nlp=closed) == ["ཀ", "།།", "ཁ"])
+
+
+def test_bert_segment_leaves_out_text_the_model_did_not_read():
+    nlp = CannedPipeline((0, 2, "ཀ ་"), (2, 3, "ཁ"))
+    assert seg.bert_segment("ཀ་ཁོ་ག་ང", nlp=nlp) == ["ཀ་", "ཁོ"]
+
+
+def test_bert_segment_needs_character_offsets():
+    nlp = CannedPipeline((None, None, "ཀ"))
+    try:
+        seg.bert_segment("ཀ", nlp=nlp, on_error="raise")
+    except ValueError:
+        return
+    raise AssertionError("expected ValueError")
+
+
+def test_bert_wer_counts_a_wrong_vowel_sign():
+    class OneWord:
+        def __call__(self, text):
+            return [{"word": "ད", "start": 0, "end": 1}]
+    assert bert_wer(["དི"], ["དེ"], nlp=OneWord())["micro_wer"] == 1
 
 
 def test_bert_segment_returns_nothing_for_blank_input():
@@ -123,7 +167,7 @@ def test_max_syllables_windows_long_lines():
     windowed = seg.bert_segment(text, nlp=nlp, max_syllables=4)
     assert len(nlp.calls) == 2                   # two windows, not one long call
     assert all(len(seg.syllable_segment(c)) <= 4 for c in nlp.calls)
-    assert "".join(windowed) == "".join(seg.syllable_segment(text))
+    assert windowed == ["ཀ་ཁ་", "ག་ང", "ཅ་ཆ་", "ཇ་ཉ"]
 
 
 def test_max_syllables_windows_keep_the_original_punctuation():
@@ -224,7 +268,7 @@ def test_a_supplied_pipeline_is_never_replaced_by_a_loaded_one():
     seg._get_bert_nlp = explode
     try:
         nlp = FakePipeline()
-        assert segment_all(["ཀ་ཁ"], method="bert", nlp=nlp) == [["ཀཁ"]]
+        assert segment_all(["ཀ་ཁ"], method="bert", nlp=nlp) == [["ཀ་ཁ"]]
         assert bert_wer([HYP], [REF], nlp=nlp)["micro_wer"] >= 0
     finally:
         seg._get_bert_nlp = real

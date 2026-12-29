@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.0.0
+
+**BERT-SWER values change.** `bert_segment` returned the model tokenizer's text instead of the input's. That tokenizer strips accents, which on Tibetan deletes vowel signs and subjoined letters (`དེ` became `ད`, `ཕྱག` became `ཕག`), so `bert_wer` did not count errors in those characters. BERT-SWER from 1.x and 2.0.0 is too low wherever a system makes such errors, and should not be compared with 3.0.0 figures.
+
+As in 2.0.0, the major version marks the change in what a metric returns, not an API change. CER, SER, BoTok-SWER and Gem-SWER are unchanged.
+
+### Fixed
+
+- `bert_segment`, and so `bert_wer`, `segment_all(method="bert")`, `level="bert"` and `--metric bert`, now cut each word from the input at the model's boundaries. The model and its boundaries are unchanged.
+- Words no longer contain the tokenizer's `##` prefix or the spaces it put between tokens: `འཇམ ་ དཔལ ་` is now `འཇམ་དཔལ་`.
+- Whitespace inside a word is dropped, so spacing (`།།` against `། །`) still does not count in BERT-SWER.
+
+### Upgrading
+
+- Discard any `cache=` of BERT segments saved from an earlier version.
+- A pipeline passed as `nlp=` must return character offsets (`start`, `end`), which needs a fast tokenizer. Without them the string falls back to a syllable split, or raises with `on_error="raise"`.
+
 ## 2.0.0
 
 **SER values change.** Syllables were split on the tsek (U+0F0B) alone. A syllable that ends a clause carries a shad and no tsek, and one before a space carries neither, so a tsek-only split fused it with the next syllable: `པས། ལུགས`, `གནད།  གངས`, `ཛཿ  ཀི` were each one unit, failed whole if either syllable was wrong, and carried the shad and spaces as part of the unit text. On OCR test references from four Tibetan script domains, 2–8% of tsek-split units spanned two syllables.
