@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # later images have no Python 3.9
     strategy:
       fail-fast: false
       matrix:
@@ -21,6 +21,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+      - name: Fetch botok's dictionary
+        # botok finds it through GitHub's anonymous API, which is often rate-limited here
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo Esukhia/botok-data --pattern general.zip --dir "$RUNNER_TEMP"
+          mkdir -p ~/Documents/pybo/dialect_packs
+          unzip -q "$RUNNER_TEMP/general.zip" -d ~/Documents/pybo/dialect_packs
+          test -d ~/Documents/pybo/dialect_packs/general
       - name: Test
         run: pytest test/ -v
       - name: Test without the optional fast backend
