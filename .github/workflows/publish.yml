@@ -1,0 +1,74 @@
+# Publishing a GitHub release puts the same version on PyPI.
+#
+# To release: bump __version__, update CHANGELOG.md, merge, then publish a GitHub
+# release tagged v<version>. This builds the files from the tag, attaches them to
+# the release and uploads the same files to PyPI.
+#
+# PyPI trusts this workflow directly (trusted publishing), so there is no token.
+# Its publisher entry names this repository, publish.yml and the environment "pypi".
+name: publish
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  build:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # attach the files to the release
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build
+        run: |
+          python -m pip install build twine
+          python -m build --outdir release-files
+          python -m twine check --strict release-files/*
+      - name: Check that the tag matches the package version
+        run: |
+          version="${TAG#v}"
+          test -f "release-files/tibetan_wer-${version}-py3-none-any.whl" || {
+            echo "::error::tag $TAG does not match __version__; built: $(ls release-files)"
+            exit 1
+          }
+      - name: Test the built wheel
+        run: |
+          python -m pip install release-files/*.whl pytest jiwer rapidfuzz
+          mv src src-unused   # the tests put src/ first on the path
+          python -m pytest test/ -q
+      - name: Attach the files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" release-files/* --clobber --repo "$GITHUB_REPOSITORY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: release-files/
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/tibetan-wer/
+    permissions:
+      id-token: write   # trusted publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          skip-existing: true   # lets a half-finished upload be rerun
