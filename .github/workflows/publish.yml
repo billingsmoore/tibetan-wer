@@ -50,6 +50,15 @@ jobs:
             echo "::error::tag $TAG does not match __version__; built: $(ls release-files)"
             exit 1
           }
+      - name: Fetch botok's dictionary
+        # botok finds it through GitHub's anonymous API, which is often rate-limited here
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo Esukhia/botok-data --pattern general.zip --dir "$RUNNER_TEMP"
+          mkdir -p ~/Documents/pybo/dialect_packs
+          unzip -q "$RUNNER_TEMP/general.zip" -d ~/Documents/pybo/dialect_packs
+          test -d ~/Documents/pybo/dialect_packs/general
       - name: Test the built wheel
         run: |
           python -m pip install release-files/*.whl pytest jiwer rapidfuzz
