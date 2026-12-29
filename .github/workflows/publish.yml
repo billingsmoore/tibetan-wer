@@ -6,11 +6,19 @@
 #
 # PyPI trusts this workflow directly (trusted publishing), so there is no token.
 # Its publisher entry names this repository, publish.yml and the environment "pypi".
+#
+# Running it by hand on an existing tag repeats the PyPI step only: files PyPI
+# already has are skipped, and the GitHub release is left alone.
 name: publish
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, e.g. v3.0.0
+        required: true
 
 permissions: {}
 
@@ -21,11 +29,11 @@ jobs:
     permissions:
       contents: write   # attach the files to the release
     env:
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ github.event.release.tag_name }}
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -48,6 +56,7 @@ jobs:
           mv src src-unused   # the tests put src/ first on the path
           python -m pytest test/ -q
       - name: Attach the files to the release
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" release-files/* --clobber --repo "$GITHUB_REPOSITORY"
