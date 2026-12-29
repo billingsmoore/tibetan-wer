@@ -390,7 +390,7 @@ pip install "tibetan-wer[dev]"
 pytest test/                       # or run any file directly: python test/test_cli.py
 ```
 
-Three files, 107 tests:
+Three files, 112 tests:
 
 | File | |
 |---|---|
@@ -402,7 +402,7 @@ The two segmenters that need a model download or a paid endpoint are never calle
 
 ## Changes
 
-See [CHANGELOG.md](CHANGELOG.md). **2.0.0 changes SER** on any text containing whitespace, shad or other punctuation; BoTok-, BERT- and Gem-SWER and CER are unchanged.
+See [CHANGELOG.md](CHANGELOG.md). **3.0.0 changes BERT-SWER**, which ignored errors in vowel signs and subjoined letters; the other metrics are unchanged. **2.0.0 changed SER** on any text containing whitespace, shad or other punctuation.
 
 ## Citation
 

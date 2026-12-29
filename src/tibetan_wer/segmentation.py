@@ -23,6 +23,7 @@ import collections
 import os
 import re
 import time
+import unicodedata
 from typing import Iterable
 
 __all__ = [
@@ -219,6 +220,30 @@ def _get_bert_nlp(device=None):
     return _bert_nlp
 
 
+def _bert_words(text: str, entities) -> list:
+    """Cut the pipeline's words out of ``text``, in its own spelling.
+
+    The model's tokenizer strips accents, which on Tibetan deletes vowel signs
+    and subjoined letters, so an entity's ``word`` is not what the text says.
+    Only its boundaries are used here. Each word runs to the start of the next
+    one, because ``end`` leaves out marks the tokenizer deleted. The last runs
+    to its own ``end`` plus any marks that follow, so text the model did not
+    read is not merged into it. Whitespace inside a word is dropped: the
+    tokenizer does not see it, so it is not scored.
+    """
+    if not entities:
+        return []
+    starts = [e["start"] for e in entities]
+    end = entities[-1]["end"]
+    if end is None or None in starts:
+        raise ValueError("the pipeline returned no character offsets; use a fast tokenizer")
+    while end < len(text) and unicodedata.category(text[end]).startswith("M"):
+        end += 1
+    spans = zip([0] + starts[1:], starts[1:] + [end])
+    words = ("".join(text[a:b].split()) for a, b in spans)
+    return [w for w in words if w]
+
+
 def bert_segment(
     text: str,
     device=None,
@@ -227,6 +252,9 @@ def bert_segment(
     on_error: str = "fallback",
 ) -> list:
     """Segment with the tibetan-bert-base-upos token classifier.
+
+    The model supplies the word boundaries; the words are cut from ``text``, so
+    they keep its vowel signs and subjoined letters. Whitespace is dropped.
 
     Parameters
     ----------
@@ -254,7 +282,7 @@ def bert_segment(
             return out
     try:
         result = pipeline(text)
-        words = [e["word"].strip() for e in result if e["word"].strip()]
+        words = _bert_words(text, result)
         if words:
             return words
         _fallbacks["bert"] += 1

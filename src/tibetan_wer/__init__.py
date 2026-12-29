@@ -37,7 +37,7 @@ from .segmentation import (
 )
 from .stats import bootstrap_ci, cis_overlap, compare, significance_matrix
 
-__version__ = "2.0.0"
+__version__ = "3.0.0"
 
 __all__ = [
     # metrics
