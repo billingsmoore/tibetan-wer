@@ -383,6 +383,8 @@ Everything importable from `tibetan_wer`:
 | `--workers N` | concurrent API calls for `--metric gemini` |
 | `--json [FILE]` | JSON instead of text, stdout when no file is given |
 
+In JSON, undefined values are `null`. For example, a perfect match has a rate of `0` and a substitution share of `null` because there are no edits.
+
 ## Tests
 
 ```bash
@@ -390,7 +392,7 @@ pip install "tibetan-wer[dev]"
 pytest test/                       # or run any file directly: python test/test_cli.py
 ```
 
-Three files, 112 tests:
+Three files, 114 tests:
 
 | File | |
 |---|---|
