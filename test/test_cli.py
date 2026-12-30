@@ -116,6 +116,30 @@ def test_json_to_stdout_is_parseable():
     _with_files(check)
 
 
+def test_json_uses_null_for_undefined_profile_shares():
+    def check(f):
+        _, out = _run([f.refs, f.refs, "--profile", "--json"])
+        report = json.loads(out)
+        assert report["micro"] == 0.0
+        assert report["profile"]["operations"]["substitution_share"] is None
+        json.dumps(report, allow_nan=False)
+    _with_files(check)
+
+
+def test_json_uses_null_for_undefined_rates():
+    def check(f):
+        (f.dir / "empty.txt").write_text("།\n།\n།", encoding="utf-8")
+        out_path = f.dir / "out.json"
+        code, _ = _run([f.good, f.empty, "--ci", "--json", str(out_path)])
+        assert code == 0
+        report = json.loads(out_path.read_text(encoding="utf-8"))
+        assert report["num_scored"] == 0
+        assert report["micro"] is None and report["macro"] is None
+        assert report["ci"]["lo"] is None
+        json.dumps(report, allow_nan=False)
+    _with_files(check)
+
+
 def test_json_to_a_file_holds_the_same_report():
     def check(f):
         out_path = f.dir / "out.json"

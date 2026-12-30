@@ -47,8 +47,10 @@ def _jsonable(obj):
     if isinstance(obj, (list, tuple)):
         return [_jsonable(v) for v in obj]
     if isinstance(obj, np.ndarray):
-        return [None if np.isnan(v) else float(v) for v in obj]
-    if isinstance(obj, (np.floating, np.integer)):
+        return _jsonable(obj.tolist())
+    if isinstance(obj, (float, np.floating)):
+        return float(obj) if np.isfinite(obj) else None
+    if isinstance(obj, np.integer):
         return obj.item()
     return obj
 
@@ -142,7 +144,7 @@ def main(argv=None) -> int:
         )
 
     if args.json:
-        payload = json.dumps(_jsonable(report), ensure_ascii=False, indent=2)
+        payload = json.dumps(_jsonable(report), ensure_ascii=False, allow_nan=False, indent=2)
         if args.json == "-":
             print(payload)
         else:
